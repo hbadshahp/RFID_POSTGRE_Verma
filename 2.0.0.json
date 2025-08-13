@@ -1,0 +1,156 @@
+[
+    {
+        "id": "18292e24bb6af1fe",
+        "type": "postgresql",
+        "z": "6d93268fed67fa70",
+        "name": "Plant1 Database Insert",
+        "query": "",
+        "postgreSQLConfig": "03b3270f3317e63f",
+        "split": false,
+        "rowsPerMsg": 1,
+        "outputs": 1,
+        "x": 2080,
+        "y": 4120,
+        "wires": [
+            [
+                "9cba2f43199c8f44"
+            ]
+        ]
+    },
+    {
+        "id": "b90a70a50f50c659",
+        "type": "inject",
+        "z": "6d93268fed67fa70",
+        "name": "machine no 19 Ref",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "e2005712faf06432c5fd0b40 1191451.53",
+        "payloadType": "str",
+        "x": 1410,
+        "y": 4000,
+        "wires": [
+            [
+                "74af03c205abb2ec"
+            ]
+        ]
+    },
+    {
+        "id": "9c22cf0c27ef3272",
+        "type": "inject",
+        "z": "6d93268fed67fa70",
+        "name": "shut",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "e2005712faf06432c5fd0b40 1191441.53",
+        "payloadType": "str",
+        "x": 1430,
+        "y": 4220,
+        "wires": [
+            [
+                "74af03c205abb2ec"
+            ]
+        ]
+    },
+    {
+        "id": "ce02a5c621f1b83c",
+        "type": "inject",
+        "z": "6d93268fed67fa70",
+        "name": "id change",
+        "props": [
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "e2005712faf06432c5fd040A 1191457.53",
+        "payloadType": "str",
+        "x": 1420,
+        "y": 4120,
+        "wires": [
+            [
+                "74af03c205abb2ec"
+            ]
+        ]
+    },
+    {
+        "id": "9cba2f43199c8f44",
+        "type": "debug",
+        "z": "6d93268fed67fa70",
+        "name": "debug 28",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 2400,
+        "y": 4100,
+        "wires": []
+    },
+    {
+        "id": "74af03c205abb2ec",
+        "type": "function",
+        "z": "6d93268fed67fa70",
+        "name": "data insert from live machine ",
+        "func": "// =================================\n// STEP 1: INPUT VALIDATION\n// =================================\nif (!msg.payload || typeof msg.payload !== 'string') {\n    node.error(\"Invalid input: payload must be a string\");\n    return null;\n}\n\nvar inputData = msg.payload.trim();\nnode.warn(`🔄 Processing input: ${inputData}`);\n\n// =================================\n// STEP 2: DATA PARSING\n// =================================\ntry {\n    var parts = inputData.split(' ');\n    if (parts.length !== 2) {\n        node.error(`Invalid format. Expected: 'TOOL_ID SHUT_HEIGHT'`);\n        return null;\n    }\n\n    var toolId = parts[0].length >= 24 ? parts[0].substring(0, 24) : parts[0];\n    var shutHeightStr = parts[1];\n\n    var plantNo, machineNo, count;\n\n    if (msg.plantNo !== undefined) {\n        plantNo = msg.plantNo;\n    } else if (shutHeightStr.length >= 4) {\n        plantNo = parseInt(shutHeightStr.substring(0, 1)) || 1;\n    } else {\n        plantNo = 1;\n    }\n\n    if (msg.machineNo !== undefined) {\n        machineNo = msg.machineNo;\n    } else if (shutHeightStr.length >= 4) {\n        machineNo = parseInt(shutHeightStr.substring(1, 3)) || 1;\n    } else {\n        machineNo = 1;\n    }\n\n    if (msg.count !== undefined) {\n        count = msg.count;\n    } else if (shutHeightStr.length >= 4) {\n        count = parseInt(shutHeightStr.substring(3, 4)) || 1;\n    } else {\n        count = 1;\n    }\n\n    var shutHeight;\n    if (shutHeightStr.length > 4) {\n        shutHeight = parseFloat(shutHeightStr.substring(4));\n    } else {\n        shutHeight = parseFloat(shutHeightStr);\n    }\n\n    if (isNaN(shutHeight)) {\n        node.error(`Invalid shut height: ${shutHeightStr}`);\n        return null;\n    }\n\n} catch (error) {\n    node.error(`Parsing error: ${error.message}`);\n    return null;\n}\n\n// =================================\n// STEP 3: TIME CALCULATIONS\n// =================================\nvar now = new Date();\nvar currentHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);\nvar currentHourKey = currentHour.getTime();\nvar toolMachineKey = `${toolId}_${machineNo}`;\n\nnode.warn(`📊 Tool: ${toolId}, Machine: ${machineNo}, Count: ${count}, Height: ${shutHeight}`);\n\n// =================================\n// STEP 4: CONTEXT VARIABLES\n// =================================\nvar activeEntries = context.get('activeEntries') || {};\nvar cumulativeCount = context.get('cumulativeCount') || {};\nvar lastProcessedHour = context.get('lastProcessedHour') || {};\nvar lastShutHeight = context.get('lastShutHeight') || {};\n\nvar messagesToSend = [];\n\n// =================================\n// STEP 5: CHECK FOR MISSING HOURS (IMPROVED LOGIC)\n// =================================\nvar lastHourProcessed = lastProcessedHour[toolMachineKey] || 0;\n\n// Debug logs\nnode.warn(`🔍 Debug - Tool Machine: ${toolMachineKey}`);\nnode.warn(`🔍 Debug - Last processed timestamp: ${lastHourProcessed} (${lastHourProcessed > 0 ? new Date(lastHourProcessed) : 'Not set'})`);\nnode.warn(`🔍 Debug - Current hour timestamp: ${currentHourKey} (${new Date(currentHourKey)})`);\n\nif (lastHourProcessed > 0 && lastHourProcessed < currentHourKey) {\n    var hoursGap = Math.floor((currentHourKey - lastHourProcessed) / 3600000); // Convert to hours\n    node.warn(`🔍 Debug - Hours gap: ${hoursGap}`);\n\n    if (hoursGap >= 1) {\n        node.warn(`⚠️ Gap detected! ${hoursGap} hours between last processed and current`);\n\n        var lastUsedShutHeight = lastShutHeight[toolMachineKey] || 0;\n        node.warn(`🎯 Last shut height for ${toolMachineKey}: ${lastUsedShutHeight}`);\n\n        // First, complete any active entries from the last processed hour\n        var hasActiveEntries = false;\n        for (var activeKey in activeEntries) {\n            if (activeKey.startsWith(toolMachineKey + '_')) {\n                hasActiveEntries = true;\n                var activeEntry = activeEntries[activeKey];\n                var hourEnd = lastHourProcessed + 3600000;\n\n                var remainingTime = calculateIdleTime(activeEntry.lastUpdateTime, hourEnd);\n                activeEntry.totalIdleTime += remainingTime;\n\n                node.warn(`⏰ Completing previous active entry: ${remainingTime.toFixed(2)}min added for shut height: ${activeEntry.shutHeight}`);\n\n                var completedEntry = createDatabaseEntry(activeEntry, toolMachineKey, 'COMPLETED_ENTRY_GAP');\n                if (completedEntry) {\n                    messagesToSend.push(completedEntry);\n                    node.warn(`✅ Sending completed entry (gap completion) - Height: ${activeEntry.shutHeight}, Total Count: ${activeEntry.totalCount}, Total Idle: ${activeEntry.totalIdleTime.toFixed(2)}min`);\n                }\n\n                delete activeEntries[activeKey];\n            }\n        }\n\n        // Insert missing hour entries for the gap\n        var missingHourStart = lastHourProcessed + 3600000; // Start from next hour after last processed\n        var missingHoursCount = 0;\n\n        while (missingHourStart < currentHourKey) {\n            missingHoursCount++;\n            node.warn(`📝 Creating missing hour entry ${missingHoursCount} for: ${new Date(missingHourStart)}`);\n            var missing = createMissingHourEntry(missingHourStart, toolId, machineNo, plantNo, toolMachineKey, lastUsedShutHeight);\n            if (missing) {\n                messagesToSend.push(missing);\n                node.warn(`✅ Missing hour entry created for: ${new Date(missingHourStart)} with shut height: ${lastUsedShutHeight}`);\n            }\n            missingHourStart += 3600000;\n        }\n\n        node.warn(`🎯 Total missing hours created: ${missingHoursCount}`);\n    }\n} else if (lastHourProcessed === 0) {\n    node.warn(`🔍 First time processing for ${toolMachineKey}`);\n}\n\n// =================================\n// STEP 6: HANDLE HOUR CHANGE (SEND PREVIOUS HOUR DATA)\n// =================================\n// ✅ AUTO INSERT ALL MACHINES: When any machine sends data in new hour, complete all previous hour entries\nvar globalLastHour = context.get('globalLastHour') || 0;\n\n// If this is a new hour globally (any machine triggers this)\nif (globalLastHour > 0 && globalLastHour < currentHourKey) {\n    node.warn(`🌍 GLOBAL HOUR CHANGE DETECTED! Previous hour: ${new Date(globalLastHour)}, Current hour: ${new Date(currentHourKey)}`);\n    \n    // Complete ALL active entries from ALL machines for the previous hour\n    var completedCount = 0;\n    for (var activeKey in activeEntries) {\n        var activeEntry = activeEntries[activeKey];\n        var entryHour = new Date(activeEntry.startTime);\n        var entryHourKey = new Date(entryHour.getFullYear(), entryHour.getMonth(), entryHour.getDate(), entryHour.getHours(), 0, 0, 0).getTime();\n        \n        // If the active entry is from previous hour, complete it\n        if (entryHourKey <= globalLastHour) {\n            node.warn(`🏭 AUTO COMPLETING MACHINE: ${activeEntry.toolId}_${activeEntry.machineNo} from hour ${new Date(entryHourKey)}`);\n            \n            // Calculate idle time till end of that hour\n            var hourEndTime = entryHourKey + 3600000; // End of that hour\n            var remainingIdleTime = calculateIdleTime(activeEntry.lastUpdateTime, hourEndTime);\n            activeEntry.totalIdleTime += remainingIdleTime;\n            \n            node.warn(`⏰ Machine ${activeEntry.machineNo}: ${remainingIdleTime.toFixed(2)}min idle added, Height: ${activeEntry.shutHeight}`);\n            \n            var machineKey = `${activeEntry.toolId}_${activeEntry.machineNo}`;\n            var autoCompletedEntry = createDatabaseEntry(activeEntry, machineKey, 'AUTO_ALL_MACHINES_HOUR');\n            if (autoCompletedEntry) {\n                messagesToSend.push(autoCompletedEntry);\n                completedCount++;\n                node.warn(`✅ AUTO INSERT Machine ${activeEntry.machineNo} - Height: ${activeEntry.shutHeight}, Count: ${activeEntry.totalCount}, Idle: ${activeEntry.totalIdleTime.toFixed(2)}min`);\n            }\n            \n            delete activeEntries[activeKey];\n        }\n    }\n    \n    node.warn(`🎯 TOTAL AUTO COMPLETED: ${completedCount} machines from previous hour`);\n}\n\n// =================================\n// STEP 7: HANDLE SHUT HEIGHT CHANGE (FINALIZE PREVIOUS ENTRY)\n// =================================\nvar entryKey = `${toolMachineKey}_${shutHeight}`;\nvar previousEntryKey = null;\n\nfor (var key in activeEntries) {\n    if (key.startsWith(toolMachineKey + '_') && key !== entryKey) {\n        previousEntryKey = key;\n        break;\n    }\n}\n\nif (previousEntryKey) {\n    var previousEntry = activeEntries[previousEntryKey];\n\n    node.warn(`🔄 Shut height changed! Previous entry (${previousEntry.shutHeight}) is being finalized.`);\n\n    var idleTime = calculateIdleTime(previousEntry.lastUpdateTime, now.getTime());\n    previousEntry.totalIdleTime += idleTime;\n\n    node.warn(`📝 Previous entry gets ${idleTime.toFixed(2)}min idle time`);\n\n    var completedEntry = createDatabaseEntry(previousEntry, toolMachineKey, 'COMPLETED_ENTRY_SHUT_HEIGHT');\n    if (completedEntry) {\n        messagesToSend.push(completedEntry);\n        node.warn(`✅ Sending completed entry (shut height change) - Height: ${previousEntry.shutHeight}, Total Count: ${previousEntry.totalCount}, Total Idle: ${previousEntry.totalIdleTime.toFixed(2)}min`);\n    }\n\n    delete activeEntries[previousEntryKey];\n}\n\n// =================================\n// STEP 8: CREATE/UPDATE CURRENT ENTRY\n// =================================\nvar currentEntry = activeEntries[entryKey];\n\nif (!currentEntry) {\n    // ✅ NEW ENTRY: Store the first occurrence time as startTime\n    currentEntry = {\n        toolId: toolId,\n        machineNo: machineNo,\n        plantNo: plantNo,\n        shutHeight: shutHeight,\n        totalCount: count,\n        totalIdleTime: 0,\n        startTime: now.getTime(), // ✅ FIXED: Use current time as start time for new entry\n        lastUpdateTime: now.getTime(),\n        shift: getShift(now)\n    };\n    node.warn(`🆕 New entry created - Height: ${shutHeight}, Start Time: ${new Date(now.getTime())}`);\n} else {\n    var timeSinceLastUpdate = calculateIdleTime(currentEntry.lastUpdateTime, now.getTime());\n\n    if (timeSinceLastUpdate > 3) {\n        currentEntry.totalIdleTime += timeSinceLastUpdate;\n        node.warn(`📈 Same shut height - Gap: ${timeSinceLastUpdate.toFixed(2)}min > 3min, added to idle`);\n    } else {\n        node.warn(`📈 Same shut height - Gap: ${timeSinceLastUpdate.toFixed(2)}min ≤ 3min, no idle added`);\n    }\n\n    currentEntry.totalCount += count;\n    currentEntry.lastUpdateTime = now.getTime();\n    // ✅ IMPORTANT: Keep the original startTime unchanged for existing entries\n    node.warn(`📈 Updated existing entry - Height: ${shutHeight}, Original Start Time: ${new Date(currentEntry.startTime)}`);\n}\n\nactiveEntries[entryKey] = currentEntry;\n\nlastShutHeight[toolMachineKey] = shutHeight;\nnode.warn(`💾 Updated last shut height for ${toolMachineKey}: ${shutHeight}`);\n\n// =================================\n// STEP 9: UPDATE CONTEXT\n// =================================\nlastProcessedHour[toolMachineKey] = currentHourKey;\n\n// ✅ Update global last hour for all machines trigger\ncontext.set('globalLastHour', currentHourKey);\n\ncontext.set('activeEntries', activeEntries);\ncontext.set('cumulativeCount', cumulativeCount);\ncontext.set('lastProcessedHour', lastProcessedHour);\ncontext.set('lastShutHeight', lastShutHeight);\n\n// Debug context save\nnode.warn(`💾 Context saved - lastProcessedHour[${toolMachineKey}] = ${currentHourKey} (${new Date(currentHourKey)})`);\nnode.warn(`💾 Global last hour updated: ${new Date(currentHourKey)}`);\nnode.warn(`💾 Active entries count: ${Object.keys(activeEntries).length}`);\n\n// =================================\n// UTILITY FUNCTIONS\n// =================================\nfunction calculateIdleTime(fromTime, toTime) {\n    var diffInMinutes = (toTime - fromTime) / (1000 * 60);\n    return Math.max(0, diffInMinutes);\n}\n\nfunction createDatabaseEntry(entryData, toolMachineKey, entryType) {\n    if (entryData.totalCount <= 0 && entryData.totalIdleTime <= 0) return null;\n\n    // ✅ FIXED: Use startTime instead of lastUpdateTime for timestamp\n    var timestamp = new Date(entryData.startTime);\n    var timestampStr = formatTimestamp(timestamp);\n\n    node.warn(`🎯 Database entry timestamp - Using START TIME: ${timestampStr} (was using last update time before)`);\n\n    if (!cumulativeCount[toolMachineKey]) cumulativeCount[toolMachineKey] = 0;\n    cumulativeCount[toolMachineKey] += entryData.totalCount;\n\n    var insertQuery = `INSERT INTO Plant1_data (timestamp, tool_id, machine_no, count, cumulative_count, tpm, idle_time, shut_height, shift) VALUES ('${timestampStr}', '${entryData.toolId}', ${entryData.machineNo}, ${entryData.totalCount}, ${cumulativeCount[toolMachineKey]}, 0, ${entryData.totalIdleTime.toFixed(2)}, ${entryData.shutHeight.toFixed(2)}, '${entryData.shift}');`;\n\n    return {\n        topic: insertQuery,\n        payload: insertQuery,\n        query: insertQuery,\n        parsedData: {\n            original_input: msg.payload,\n            plant_no: entryData.plantNo,\n            tool_id: entryData.toolId,\n            machine_no: entryData.machineNo,\n            count: entryData.totalCount,\n            shut_height: entryData.shutHeight.toFixed(2),\n            timestamp: timestampStr,\n            shift: entryData.shift,\n            cumulative_count: cumulativeCount[toolMachineKey],\n            tpm: 0,\n            idle_time: entryData.totalIdleTime.toFixed(2),\n            entry_type: entryType\n        }\n    };\n}\n\nfunction createMissingHourEntry(hourKey, toolId, machineNo, plantNo, toolMachineKey, lastShutHeight) {\n    var hourTime = new Date(hourKey);\n    var timestampStr = formatTimestamp(hourTime);\n\n    // Get current cumulative count (same as last processed)\n    var currentCumulative = cumulativeCount[toolMachineKey] || 0;\n\n    var shutHeight = lastShutHeight || 0.00; // Default to 0 if no last height found\n\n    node.warn(`🎯 Missing hour using shut height: ${shutHeight} (from last processed)`);\n\n    var insertQuery = `INSERT INTO Plant1_data (timestamp, tool_id, machine_no, count, cumulative_count, tpm, idle_time, shut_height, shift) VALUES ('${timestampStr}', '${toolId}', ${machineNo}, 0, ${currentCumulative}, 0, 60.00, ${shutHeight.toFixed(2)}, '${getShift(hourTime)}');`;\n\n    node.warn(`🕐 Missing hour entry: ${timestampStr} - Count: 0, Cumulative: ${currentCumulative}, Idle: 60.00, Shut Height: ${shutHeight.toFixed(2)}`);\n    node.warn(`🔍 Missing hour INSERT query: ${insertQuery}`);\n\n    var missingEntry = {\n        topic: \"missing_hour_insert\",\n        payload: insertQuery,\n        query: insertQuery,\n        timestamp: timestampStr,\n        parsedData: {\n            original_input: 'MISSING_HOUR',\n            plant_no: plantNo,\n            tool_id: toolId,\n            machine_no: machineNo,\n            count: 0,\n            shut_height: shutHeight.toFixed(2),\n            timestamp: timestampStr,\n            shift: getShift(hourTime),\n            cumulative_count: currentCumulative,\n            tpm: 0,\n            idle_time: '60.00',\n            entry_type: 'MISSING_HOUR'\n        }\n    };\n\n    node.warn(`🔍 Missing hour entry object: topic=\"${missingEntry.topic}\", payload=\"${missingEntry.payload}\"`);\n    return missingEntry;\n}\n\nfunction formatTimestamp(date) {\n    return date.getFullYear() + '-' +\n        (date.getMonth() + 1).toString().padStart(2, '0') + '-' +\n        date.getDate().toString().padStart(2, '0') + ' ' +\n        date.getHours().toString().padStart(2, '0') + ':' +\n        date.getMinutes().toString().padStart(2, '0') + ':' +\n        date.getSeconds().toString().padStart(2, '0');\n}\n\nfunction getShift(currentTime) {\n    var hours = currentTime.getHours();\n    var minutes = currentTime.getMinutes();\n    var timeInMinutes = hours * 60 + minutes;\n\n    var shiftAStart = 8 * 60 + 30;\n    var shiftAEnd = 20 * 60;\n\n    if (timeInMinutes >= shiftAStart && timeInMinutes < shiftAEnd) {\n        return \"A\";\n    } else {\n        return \"B\";\n    }\n}\n\n// =================================\n// SEND RESULTS\n// =================================\nif (messagesToSend.length > 0) {\n    node.warn(`🚀 Sending ${messagesToSend.length} entries for completed hour or shut height change`);\n\n    // Debug each message being sent\n    for (var i = 0; i < messagesToSend.length; i++) {\n        node.warn(`📤 Message ${i + 1}: ${messagesToSend[i].parsedData.entry_type} - ${messagesToSend[i].parsedData.timestamp}`);\n        node.warn(`📤 Query ${i + 1}: ${messagesToSend[i].query}`);\n    }\n\n    // Send each message individually to ensure all reach database\n    for (var j = 0; j < messagesToSend.length; j++) {\n        node.send(messagesToSend[j]);\n        node.warn(`✅ Sent message ${j + 1}: ${messagesToSend[j].parsedData.entry_type}`);\n    }\n    return null;\n}\n\nnode.warn(`📝 Data accumulated - Active entries: ${Object.keys(activeEntries).length}`);\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1780,
+        "y": 4120,
+        "wires": [
+            [
+                "18292e24bb6af1fe"
+            ]
+        ]
+    },
+    {
+        "id": "03b3270f3317e63f",
+        "type": "postgreSQLConfig",
+        "name": "",
+        "host": "127.0.0.1",
+        "hostFieldType": "str",
+        "port": 5432,
+        "portFieldType": "num",
+        "database": "nodered",
+        "databaseFieldType": "str",
+        "ssl": "false",
+        "sslFieldType": "bool",
+        "applicationName": "",
+        "applicationNameType": "str",
+        "max": 10,
+        "maxFieldType": "num",
+        "idle": 1000,
+        "idleFieldType": "num",
+        "connectionTimeout": 10000,
+        "connectionTimeoutFieldType": "num",
+        "user": "postgres",
+        "userFieldType": "str",
+        "password": "Atomone",
+        "passwordFieldType": "str"
+    }
+]
